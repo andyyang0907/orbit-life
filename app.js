@@ -10,27 +10,24 @@ req.onerror=()=>main.innerHTML='<section>请开启浏览器的本地存储。</s
 req.onsuccess=()=>{db=req.result;let r=db.transaction('data').objectStore('data').get('life');r.onsuccess=()=>{state=r.result||{items:[],wishes:[],demo:true};render()}}
 function save(s,to,key){let t=db.transaction('data','readwrite');t.objectStore('data').put(s,'life');t.onabort=()=>alert('保存失败，请检查存储空间');if(key)t.objectStore('data').delete(key);t.oncomplete=()=>{state=s;modal.close();slide=0;if(to&&location.hash!=='#'+to)location.hash=to;else render()}}
 function cards(list){return list.length?'<div class="grid">'+list.map(e=>'<a class="card" href="#read/'+e.id+'"><img loading="lazy" src="'+(e.photo||'0.jpg')+'" alt=""><small>'+esc(e.date)+' · '+esc(e.mood)+'</small><h2>'+esc(e.title)+'</h2>'+esc(e.place)+'</a>').join('')+'</div>':'<p>这里还没有记录。</p><button onclick="edit()">＋ 写一篇日记</button>'}
-function hero(n=0){let l=entries.filter(e=>e.photo);if(!l.length)l=[{title:'生活轨迹',photo:'1.jpg'}]
-slide=(slide+n+l.length)%l.length;let e=l[slide]
-$('.hero').innerHTML=`<img alt="" src="${e.photo}"><div class="caption"><span class="label">${e.mood==='示例'?'FIELD NOTES　 /　 示例手记': 'LIFE JOURNAL　 /　 '+esc(e.date||'今日')}</span><h1>${esc(e.title)}</h1><button onclick="${e.id?"location.hash='read/"+e.id+"'":"edit()"}">${e.id?'阅读手记':'开始记录'}　　→</button></div><div class="base"><div class="controls"><button aria-label="上一张" onclick="hero(-1)">←</button><button aria-label="下一张" onclick="hero(1)">→</button> <small>${pad(slide+1)}</small><div class="bar"><i style="width:${100*(slide+1)/l.length}%"></i></div><small>${pad(l.length)}</small></div><a class="down" aria-label="最近记录" onclick="document.getElementById('recent').scrollIntoView({behavior:'smooth'})">⌄</a><span class="label">${esc(e.place||'ORBIT')}　 ${esc(e.date||'')}</span></div>`}
 function render(){
  if(!state)return
- flushDraft();document.body.classList.remove('writing');modal.close();nav.classList.remove('open');scrollTo(0,0)
+ flushDraft();flushDraft=()=>{};document.body.classList.remove('writing');modal.close();nav.classList.remove('open');scrollTo(0,0)
  entries=[...state.items].sort((a,b)=>b.date.localeCompare(a.date)).concat(state.demo?[sample[1],sample[2],sample[0],sample[3]]:[])
  let [p,id]=location.hash.slice(1).split('/');if(p==='write')return compose(id);if(!Object.hasOwn(pages,p)&&p!=='read')p='home'
  nav.innerHTML=Object.entries(pages).map(([k,v])=>'<a class="'+(p===k?'on':'')+'" href="#'+k+'">'+v+'</a>').join('')
  document.title='ORBIT · '+(pages[p]||'手记')
- if(p==='home'){main.innerHTML='<div class="hero"></div><section id="recent"><small>RECENT STORIES</small><h1>最近记录</h1>'+cards(entries.slice(0,6))+'</section>';hero();return}
+ if(p==='home'){main.innerHTML='<div class="hero"></div><section id="recent"></section>';feature();archive();return}
  main.innerHTML='<section><small>ORBIT　 /　 '+p.toUpperCase()+'</small><h1>'+ (pages[p]||'')+'</h1><div id="view"></div></section>'
  let v=$('#view')
  if(p==='read'){
  let e=entries.find(x=>x.id===id);if(!e){v.innerHTML='<a href="#journal">返回日记</a>';return}
- v.innerHTML=`<article><a href="#journal">← 日记</a><h1>${esc(e.title)}</h1><p>${esc([e.date,e.place,e.mood].filter(Boolean).join('　·　'))}</p>${e.photo?'<img src="'+e.photo+'" alt="">':''}<p>${esc(e.body)}</p>${sample.includes(e)?'<button onclick="edit()">写自己的故事</button>':'<div class="row"><button id="mod">编辑</button><button id="fav">'+(e.star?'取消收藏':'收藏')+'</button><button id="del">删除</button></div>'}</article>`
- if(!sample.includes(e)){$('#mod').onclick=()=>edit(e);$('#fav').onclick=()=>save({...state,items:state.items.map(x=>x===e?{...x,star:!x.star}:x)});$('#del').onclick=()=>confirm('删除这条记录和照片？')&&save({...state,items:state.items.filter(x=>x!==e)},'journal')}
+ readEntry(e)
+ if(!sample.includes(e)){$('#mod').onclick=()=>edit(e);$('#fav').onclick=()=>save({...state,items:state.items.map(x=>x===e?{...x,star:!x.star}:x)});$('#del').onclick=()=>confirm('删除这条记录和照片？')&&save({...state,items:state.items.filter(x=>x!==e)},'journal','draft:'+e.id)}
  }
  if(p==='journal'||p==='photos'){
  v.innerHTML='<div class="row"><input id="q" placeholder="搜索标题、正文、地点、心情"><button id="stars">★ 收藏</button><button id="order">最新在前</button></div><div id="results"></div>'
- let star=false,rev=false;function filter(){let l=entries.filter(e=>(p==='journal'||e.photo)&&(!star||e.star)&&[e.title,e.body,e.mood,e.place].join(' ').toLowerCase().includes($('#q').value.toLowerCase()));$('#results').innerHTML=cards(rev?l.reverse():l)}
+ let star=false,rev=false;function filter(){let l=entries.filter(e=>(p==='journal'||pictures(e).length)&&(!star||e.star)&&[e.title,e.body,e.mood,e.place].join(' ').toLowerCase().includes($('#q').value.toLowerCase()));if(rev)l.reverse();if(p==='photos')gallery(l);else $('#results').innerHTML=cards(l)}
  $('#q').oninput=filter;$('#stars').onclick=function(){star=!star;this.classList.toggle('active',star);filter()};$('#order').onclick=function(){rev=!rev;this.textContent=rev?'最早在前':'最新在前';filter()};filter()}
  if(p==='places'){let places=[...new Set(entries.map(e=>e.place).filter(Boolean))];v.innerHTML='<p>去过 '+places.length+' 个地点'+(state.demo?'（含示例）':'')+'</p><div class="row"></div><div id="results"></div>';for(let a of ['全部',...places]){let b=document.createElement('button');b.textContent=a;b.onclick=()=>{v.querySelectorAll('button').forEach(x=>x.classList.remove('active'));b.classList.add('active');$('#results').innerHTML=cards(entries.filter(e=>b===v.querySelector('button')||a===e.place))};$('.row').append(b)}v.querySelector('button').click()}
  if(p==='calendar')calendar()
@@ -45,11 +42,11 @@ function calendar(){let [y,m]=month.split('-').map(Number),l=entries.filter(e=>e
  for(let i=1;i<=new Date(y,m,0).getDate();i++){let b=document.createElement('button'),d=month+'-'+pad(i),list=l.filter(e=>e.date===d);b.textContent=i;if(i===1)b.style.gridColumn=new Date(y,m-1,1).getDay()||7;if(list.length)b.className='marked';b.onclick=()=>{$('.calendar .active')?.classList.remove('active');b.classList.add('active');$('#results').innerHTML=list.length?cards(list):'<button id="newday">记录 '+d+'</button>';if(!list.length)$('#newday').onclick=()=>edit({date:d})};$('.calendar').append(b)}}
 window.onhashchange=render
 function settings(v){
- v.innerHTML=`<h2>本机档案</h2><p>${state.items.length} 篇日记　·　${state.items.filter(e=>e.photo).length} 张照片　·　${state.wishes.length} 个愿望</p><p>本站公开访问。个人记录仅存于本浏览器的 IndexedDB，没有登录或云同步。清除网站数据、使用隐私窗口或更换设备可能使记录不可用。同一浏览器用户可以查看。请妥善保管未加密的备份。</p><div class="row"><button id="demo">${state.demo?'隐藏':'显示'}示例手记</button><button id="backup">导出完整备份</button></div><label>从 JSON 备份恢复（覆盖本机记录）<input type="file" accept=".json" id="restore"></label><p>示例影像来自 Unsplash。日记和愿望为个人独立空间。</p>`
+ v.innerHTML=`<h2>本机档案</h2><p>${state.items.length} 篇日记　·　${state.items.reduce((n,e)=>n+pictures(e).length,0)} 张照片　·　${state.wishes.length} 个愿望</p><p>本站公开访问。个人记录仅存于本浏览器的 IndexedDB，没有登录或云同步。清除网站数据、使用隐私窗口或更换设备可能使记录不可用。同一浏览器用户可以查看。请妥善保管未加密的备份。</p><div class="row"><button id="demo">${state.demo?'隐藏':'显示'}示例手记</button><button id="backup">导出完整备份</button></div><label>从 JSON 备份恢复（覆盖本机记录）<input type="file" accept=".json" id="restore"></label><p>示例影像来自 Unsplash。日记和愿望为个人独立空间。</p>`
  $('#demo').onclick=()=>save({...state,demo:!state.demo})
  $('#backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='orbit-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  $('#restore').onchange=async ev=>{try{let s=JSON.parse(await ev.target.files[0].text())
- if(typeof s.demo!=='boolean'||!Array.isArray(s.items)||!Array.isArray(s.wishes)||!s.wishes.every(w=>typeof w.name==='string'&&typeof w.done==='boolean')||!s.items.every(e=>typeof e.id==='string'&&/^[a-f0-9-]{36}$/.test(e.id)&&['date','title','body','place','mood','photo'].every(k=>typeof e[k]==='string')&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&(!e.photo||/^[0-3]\.jpg$/.test(e.photo)||/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.photo)))||new Set(s.items.map(x=>x.id)).size!==s.items.length)throw Error()
+ if(typeof s.demo!=='boolean'||!Array.isArray(s.items)||!Array.isArray(s.wishes)||!s.wishes.every(w=>typeof w.name==='string'&&typeof w.done==='boolean')||!s.items.every(e=>(e.album===undefined||(Array.isArray(e.album)&&e.album.length<=12&&e.album.every(src=>typeof src==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src))))&&typeof e.id==='string'&&/^[a-f0-9-]{36}$/.test(e.id)&&['date','title','body','place','mood','photo'].every(k=>typeof e[k]==='string')&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&(!e.photo||/^[0-3]\.jpg$/.test(e.photo)||/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(e.photo)))||new Set(s.items.map(x=>x.id)).size!==s.items.length)throw Error()
  if(confirm('恢复 '+s.items.length+' 篇日记、'+s.wishes.length+' 个愿望并覆盖当前记录？'))save(s)
  }catch{alert('备份格式不正确')}}
 }

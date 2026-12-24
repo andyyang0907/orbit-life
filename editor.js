@@ -18,6 +18,7 @@ function compose(id){
  const draft=r.result
  const initial=draft||old||{date:day,photo:'1.jpg'}
  if(draft&&!old&&id!=='new'&&day!==draft.date&&confirm('已有一份未完成的草稿。将草稿日期改为 '+day+' 吗？'))initial.date=day
+ const album=[...(initial.album||[])]
  let photo=initial.photo||'',timer,dirty=false,busy=false,version=0
  main.innerHTML=`
  <div class="desk">
@@ -29,7 +30,7 @@ function compose(id){
  ${[1,2,0,3].map((i,j)=>'<button class="pic" data-src="'+i+'.jpg" aria-label="'+['山巅','湖畔','星空','夜街'][j]+'"><img src="'+i+'.jpg" alt=""></button>').join('')}
  <button id="clearPic" title="移除封面" aria-label="移除封面">×</button></div></div></div>
  <div class="paper"><div class="words"><div class="sub"><span>正文　 /　 STORY</span><span id="counter"></span></div>
- <textarea id="story" aria-label="正文" placeholder="今天，有哪个瞬间让你想停下来？"></textarea></div>
+ <textarea id="story" aria-label="正文" placeholder="今天，有哪个瞬间让你想停下来？"></textarea><div class="album"><div class="sub">随记照片　 /　 CONTACT SHEET</div><div id="film"></div><button id="addPhotos"></button><input type="file" multiple hidden accept="image/*" id="photos"></div></div>
  <aside><div class="sub">记录信息　 /　 DETAILS</div>
  <label>日期<input id="when" type="date"></label>
  <label>地点<input id="where" maxlength="90" placeholder="添加地点" list="known"></label><datalist id="known">${[...new Set(state.items.map(x=>x.place).filter(Boolean))].map(x=>'<option value="'+esc(x)+'">').join('')}</datalist>
@@ -39,7 +40,7 @@ function compose(id){
  const heading=$('#heading'),story=$('#story'),date=$('#when'),place=$('#where'),mood=$('#feeling'),status=$('.status')
  heading.value=initial.title||'';story.value=initial.body||'';date.value=initial.date
  place.value=initial.place||'';mood.value=initial.mood||''
- function data(){return {title:heading.value,body:story.value,date:date.value,place:place.value,mood:mood.value,photo}}
+ function data(){return {title:heading.value,body:story.value,date:date.value,place:place.value,mood:mood.value,photo,album}}
  function size(el){el.style.height='auto';el.style.height=el.scrollHeight+'px'}
  function update(){
  size(heading);size(story)
@@ -65,7 +66,7 @@ function compose(id){
  function change(){
  dirty=true;status.textContent='正在保存草稿…';update();clearTimeout(timer);timer=setTimeout(flush,450)
  }
- main.oninput=e=>{if(e.target.id!=='file'&&heading.isConnected)change()}
+ $('.desk').oninput=e=>{if(e.target.id!=='file'&&heading.isConnected)change()}
  document.querySelectorAll('.moods button').forEach(b=>b.onclick=()=>{mood.value=b.textContent;change()})
  function setPic(src){version++;busy=false;photo=src;picture();change()}
  document.querySelectorAll('.pic').forEach(b=>b.onclick=()=>setPic(b.dataset.src))
@@ -89,11 +90,12 @@ function compose(id){
  }
  $('#look').onclick=()=>{
  modal.className='proof'
- modal.innerHTML='<button onclick="modal.close()">← 继续编辑</button><article><h1>'+esc(heading.value||'未命名手记')+'</h1><p>'+esc([date.value,place.value,mood.value].filter(Boolean).join('　·　'))+'</p>'+(photo?'<img alt="" src="'+photo+'">':'')+'<p>'+esc(story.value)+'</p></article>'
+ modal.innerHTML='<button onclick="modal.close()">← 继续编辑</button>'+storyHTML(data())
  modal.showModal();modal.scrollTop=0
  }
+ photoTools(album,change)
  function commit(){
- if(busy)return alert('照片处理中，请稍等')
+ if(busy||$('#addPhotos').disabled)return alert('照片处理中，请稍等')
  if(!heading.value.trim()){heading.focus();return alert('请填写标题')}
  if(!date.value){date.focus();return alert('请选择日期')}
  const item={...old,...data(),id:old?.id||crypto.randomUUID()}
